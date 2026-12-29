@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}My Profile — Ymr's Too Very Basic ML Tool{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom:28px;">
+  <div class="section-header" style="margin-bottom:8px;">
+    <h2>{{ user_info.username }}</h2>
+    <div style="display:flex; gap:10px;">
+      <a href="{{ url_for('project_new') }}" class="btn btn-sm btn-yellow">+ New Project</a>
+      <a href="{{ url_for('dataset_new') }}" class="btn btn-sm">+ New Dataset</a>
+    </div>
+  </div>
+  <p style="margin:0; color:var(--ink-muted);">{{ user_info.email }} · Joined {{ user_info.created_at.strftime('%Y-%m-%d') }}</p>
+  {% if user_info.bio %}<p style="margin:8px 0 0;">{{ user_info.bio }}</p>{% endif %}
+</div>
+
+<div class="section-header">
+  <h2>My Projects ({{ my_projects|length }})</h2>
+</div>
+{% if my_projects %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Title</th>
+          <th>Algorithm</th>
+          <th>Tag</th>
+          <th>Visibility</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in my_projects %}
+          <tr>
+            <td><a href="{{ url_for('project_detail', project_id=p.id) }}"><strong>{{ p.title }}</strong></a></td>
+            <td>{{ p.algorithm }}</td>
+            <td><span class="badge">{{ p.tag_name or 'None' }}</span></td>
+            <td>{{ 'Public' if p.is_public else 'Private' }}</td>
+            <td>
+              <form method="post" action="{{ url_for('project_delete', project_id=p.id) }}" onsubmit="return confirm('Delete this project?');" style="display:inline;">
+                <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <div class="callout">You haven't published any projects yet.</div>
+{% endif %}
+
+<div class="section-header">
+  <h2>My Datasets ({{ my_datasets|length }})</h2>
+</div>
+{% if my_datasets %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Format</th>
+          <th>Type</th>
+          <th>Visibility</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in my_datasets %}
+          <tr>
+            <td><strong>{{ d.name }}</strong></td>
+            <td><span class="badge">.{{ d.file_format|upper }}</span></td>
+            <td>{{ d.data_type|capitalize }}</td>
+            <td>{{ 'Public' if d.is_public else 'Private' }}</td>
+            <td>
+              <a href="{{ d.file_path }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Download</a>
+              <form method="post" action="{{ url_for('dataset_delete', dataset_id=d.id) }}" onsubmit="return confirm('Delete this dataset?');" style="display:inline;">
+                <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <div class="callout">You haven't uploaded any datasets yet.</div>
+{% endif %}
+{% endblock %}

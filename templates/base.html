@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Ymr's Too Very Basic ML Tool{% endblock %}</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon.png') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="{{ url_for('index') }}" class="brand">
+        <img src="{{ url_for('static', filename='img/logo.png') }}" alt="Ymr ML Logo" class="brand-logo">
+        <div class="brand-text">
+          Ymr's ML Tool
+          <span>Companion Web Portal</span>
+        </div>
+      </a>
+
+      <nav class="nav-links">
+        <a href="{{ url_for('projects') }}" class="nav-link {% if request.endpoint == 'projects' %}active{% endif %}">Projects</a>
+        <a href="{{ url_for('datasets') }}" class="nav-link {% if request.endpoint == 'datasets' %}active{% endif %}">Datasets</a>
+        <a href="{{ url_for('how_to_use') }}" class="nav-link {% if request.endpoint == 'how_to_use' %}active{% endif %}">How to Use</a>
+        <a href="{{ url_for('ml_basics') }}" class="nav-link {% if request.endpoint == 'ml_basics' %}active{% endif %}">ML Basics</a>
+        <a href="{{ url_for('admin_dashboard') if current_admin else url_for('admin_login') }}"
+           class="nav-link {% if request.endpoint in ('admin_dashboard', 'admin_login') %}active{% endif %}">
+          Admin
+        </a>
+      </nav>
+
+      <div class="nav-actions">
+        <a href="{{ github_download_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-yellow">
+          Download App
+        </a>
+        {% if current_user %}
+          <a href="{{ url_for('profile') }}" class="btn btn-sm">{{ current_user.username }}</a>
+          <a href="{{ url_for('logout') }}" class="btn btn-sm">Logout</a>
+        {% else %}
+          <a href="{{ url_for('login') }}" class="btn btn-sm">Login</a>
+          <a href="{{ url_for('register') }}" class="btn btn-sm btn-dark">Sign Up</a>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main class="page-content">
+    <div class="container">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-stack">
+            {% for category, message in messages %}
+              <div class="flash flash-{{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>Ymr's Too Very Basic Machine Learning Tool — Web Portal</div>
+      <div>
+        <a href="{{ url_for('how_to_use') }}">App Guide</a> ·
+        <a href="{{ url_for('ml_basics') }}">ML Theory</a> ·
+        <a href="{{ github_download_url }}" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

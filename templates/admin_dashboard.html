@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% block title %}Superadmin Dashboard — Ymr's Too Very Basic ML Tool{% endblock %}
+
+{% block content %}
+<div class="section-header">
+  <h2>Superadmin Control Panel</h2>
+  <div style="display:flex; gap:10px; align-items:center;">
+    <span class="badge badge-dark">{{ current_admin.username }}</span>
+    <a href="{{ url_for('admin_logout') }}" class="btn btn-sm btn-danger">Admin Logout</a>
+  </div>
+</div>
+
+<section class="stats-grid">
+  <div class="stat-card accent">
+    <div class="stat-num">{{ users|length }}</div>
+    <div class="stat-label">Users</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-num">{{ projects|length }}</div>
+    <div class="stat-label">Projects</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-num">{{ datasets|length }}</div>
+    <div class="stat-label">Datasets</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-num">{{ comments|length }}</div>
+    <div class="stat-label">Comments</div>
+  </div>
+</section>
+
+<!-- USERS MANAGEMENT -->
+<div class="section-header"><h2>Manage Users</h2></div>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Username</th>
+        <th>Email</th>
+        <th>Projects</th>
+        <th>Datasets</th>
+        <th>Joined</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for u in users %}
+        <tr>
+          <td>#{{ u.id }}</td>
+          <td><strong>{{ u.username }}</strong></td>
+          <td>{{ u.email }}</td>
+          <td>{{ u.project_count }}</td>
+          <td>{{ u.dataset_count }}</td>
+          <td>{{ u.created_at.strftime('%Y-%m-%d') }}</td>
+          <td>
+            <form method="post" action="{{ url_for('admin_delete_user', user_id=u.id) }}" onsubmit="return confirm('Delete user {{ u.username }} and all their records?');">
+              <button type="submit" class="btn btn-sm btn-danger">Delete User</button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" style="color:var(--ink-muted);">No registered users yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- PROJECTS MANAGEMENT -->
+<div class="section-header"><h2>Manage Projects</h2></div>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Title</th>
+        <th>Author</th>
+        <th>Algorithm</th>
+        <th>Tag</th>
+        <th>Status</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in projects %}
+        <tr>
+          <td>#{{ p.id }}</td>
+          <td><a href="{{ url_for('project_detail', project_id=p.id) }}"><strong>{{ p.title }}</strong></a></td>
+          <td>{{ p.author_name }}</td>
+          <td>{{ p.algorithm }}</td>
+          <td><span class="badge">{{ p.tag_name or 'None' }}</span></td>
+          <td>{{ 'Public' if p.is_public else 'Hidden' }}</td>
+          <td style="display:flex; gap:6px; flex-wrap:wrap;">
+            <form method="post" action="{{ url_for('admin_toggle_project', project_id=p.id) }}">
+              <button type="submit" class="btn btn-sm">{{ 'Hide' if p.is_public else 'Publish' }}</button>
+            </form>
+            <form method="post" action="{{ url_for('admin_delete_project', project_id=p.id) }}" onsubmit="return confirm('Delete project #{{ p.id }}?');">
+              <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" style="color:var(--ink-muted);">No projects yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- DATASETS MANAGEMENT -->
+<div class="section-header"><h2>Manage Datasets</h2></div>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Name</th>
+        <th>Author</th>
+        <th>Format / Type</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for d in datasets %}
+        <tr>
+          <td>#{{ d.id }}</td>
+          <td><strong>{{ d.name }}</strong></td>
+          <td>{{ d.author_name }}</td>
+          <td><span class="badge">.{{ d.file_format|upper }}</span> {{ d.data_type }}</td>
+          <td>
+            <form method="post" action="{{ url_for('admin_delete_dataset', dataset_id=d.id) }}" onsubmit="return confirm('Delete dataset #{{ d.id }}?');">
+              <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" style="color:var(--ink-muted);">No datasets yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- COMMENTS MANAGEMENT -->
+<div class="section-header"><h2>Moderate Comments</h2></div>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Author</th>
+        <th>Project</th>
+        <th>Comment</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for c in comments %}
+        <tr>
+          <td>#{{ c.id }}</td>
+          <td>{{ c.author_name }}</td>
+          <td>{{ c.project_title }}</td>
+          <td>{{ c.content }}</td>
+          <td>
+            <form method="post" action="{{ url_for('admin_delete_comment', comment_id=c.id) }}" onsubmit="return confirm('Delete comment #{{ c.id }}?');">
+              <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" style="color:var(--ink-muted);">No comments yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- TAGS & SUPERADMINS -->
+<div class="form-row">
+  <div class="card">
+    <h3 class="card-title">Manage Tags</h3>
+    <form method="post" action="{{ url_for('admin_add_tag') }}" style="display:flex; gap:8px; flex-wrap:wrap;">
+      <input type="text" name="name" required placeholder="New tag name" style="flex:1;">
+      <input type="text" name="description" placeholder="Short description" style="flex:1.5;">
+      <button type="submit" class="btn btn-sm btn-yellow">Add Tag</button>
+    </form>
+    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;">
+      {% for t in tags %}
+        <form method="post" action="{{ url_for('admin_delete_tag', tag_id=t.id) }}" onsubmit="return confirm('Delete tag {{ t.name }}?');" style="display:inline-flex; align-items:center; gap:4px;">
+          <span class="badge">{{ t.name }}</span>
+          <button type="submit" class="btn btn-sm btn-danger" style="padding:2px 6px;">×</button>
+        </form>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="card-title">Superadmins (`admins` table)</h3>
+    <ul style="margin:0; padding-left:18px; font-size:0.88rem;">
+      {% for a in admins %}
+        <li><strong>{{ a.username }}</strong> ({{ a.email }}) — Last login: {{ a.last_login_at.strftime('%Y-%m-%d %H:%M') if a.last_login_at else 'Never' }}</li>
+      {% endfor %}
+    </ul>
+    <form method="post" action="{{ url_for('admin_add_admin') }}" style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
+      <input type="text" name="username" required placeholder="New admin username">
+      <input type="email" name="email" required placeholder="New admin email">
+      <input type="text" name="full_name" placeholder="Full name">
+      <input type="password" name="password" required minlength="6" placeholder="Password (min 6 chars)">
+      <button type="submit" class="btn btn-sm btn-dark">+ Add Superadmin</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

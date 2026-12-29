@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Sign Up — Ymr's Too Very Basic ML Tool{% endblock %}
+
+{% block content %}
+<div class="form-panel narrow">
+  <div class="section-header">
+    <h2>Create Account</h2>
+  </div>
+  <form method="post">
+    <div class="form-group">
+      <label for="username">Username *</label>
+      <input type="text" id="username" name="username" required minlength="3" autocomplete="username">
+    </div>
+    <div class="form-group">
+      <label for="email">Email *</label>
+      <input type="email" id="email" name="email" required autocomplete="email">
+    </div>
+    <div class="form-group">
+      <label for="password">Password * (min 6 characters)</label>
+      <input type="password" id="password" name="password" required minlength="6" autocomplete="new-password">
+    </div>
+    <div class="form-group">
+      <label for="bio">Short Bio (Optional)</label>
+      <textarea id="bio" name="bio" rows="2" placeholder="CS student experimenting with CNNs..."></textarea>
+    </div>
+    <button type="submit" class="btn btn-yellow" style="width:100%;">Create Account</button>
+  </form>
+  <p style="margin-top:16px; font-size:0.9rem; text-align:center; color:var(--ink-muted);">
+    Already registered? <a href="{{ url_for('login') }}" style="text-decoration:underline; color:var(--ink);"><strong>Log In</strong></a>
+  </p>
+</div>
+{% endblock %}

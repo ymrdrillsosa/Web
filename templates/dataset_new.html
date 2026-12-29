@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Upload Dataset — Ymr's Too Very Basic ML Tool{% endblock %}
+
+{% block content %}
+<div class="form-panel">
+  <div class="section-header">
+    <h2>Upload / Share a Dataset</h2>
+    <a href="{{ url_for('datasets') }}" class="btn btn-sm">Cancel</a>
+  </div>
+
+  <div class="callout" style="margin-top:0;">
+    <strong>Tip for Render Free Hosting:</strong> Direct file uploads work immediately, while pasting a persistent link (GitHub Raw, Supabase Storage, or Drive) ensures your dataset remains downloadable across server restarts.
+  </div>
+
+  <form method="post" enctype="multipart/form-data">
+    <div class="form-group">
+      <label for="name">Dataset Name *</label>
+      <input type="text" id="name" name="name" required placeholder="e.g. Housing Prices Tabular CSV">
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label for="data_type">Data Type *</label>
+        <select id="data_type" name="data_type">
+          <option value="tabular">Tabular (CSV / XLSX)</option>
+          <option value="image">Image Dataset (ZIP)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="file_format">File Format *</label>
+        <select id="file_format" name="file_format">
+          <option value="csv">.CSV</option>
+          <option value="xlsx">.XLSX</option>
+          <option value="zip">.ZIP</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="description">Description</label>
+      <textarea id="description" name="description" rows="3" placeholder="Describe features, classes, row/image counts, or source..."></textarea>
+    </div>
+
+    <div class="form-group">
+      <label for="dataset_file">Upload File (.csv, .xlsx, .zip)</label>
+      <input type="file" id="dataset_file" name="dataset_file" accept=".csv,.xlsx,.zip">
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label for="file_url">Or External Download URL</label>
+        <input type="url" id="file_url" name="file_url" placeholder="https://raw.githubusercontent.com/...">
+      </div>
+      <div class="form-group">
+        <label for="file_size_kb">Approximate Size in KB (Optional)</label>
+        <input type="number" id="file_size_kb" name="file_size_kb" min="1" placeholder="e.g. 250">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+        <input type="checkbox" name="is_public" checked style="width:auto;">
+        Make this dataset public
+      </label>
+    </div>
+
+    <button type="submit" class="btn btn-yellow">Publish Dataset</button>
+  </form>
+</div>
+{% endblock %}

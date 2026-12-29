@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Share Project — Ymr's Too Very Basic ML Tool{% endblock %}
+
+{% block content %}
+<div class="form-panel">
+  <div class="section-header">
+    <h2>Publish a Trained Project</h2>
+    <a href="{{ url_for('projects') }}" class="btn btn-sm">Cancel</a>
+  </div>
+
+  <form method="post" enctype="multipart/form-data">
+    <div class="form-group">
+      <label for="title">Project Title *</label>
+      <input type="text" id="title" name="title" required placeholder="e.g. 3-Class Shape Classifier CNN">
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label for="model_type">Model Category *</label>
+        <select id="model_type" name="model_type">
+          <option value="classic_ml">Classic ML (Scikit-Learn)</option>
+          <option value="neural_network">Neural Network (Keras ANN/CNN)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="algorithm">Algorithm / Architecture *</label>
+        <input type="text" id="algorithm" name="algorithm" required placeholder="e.g. Random Forest, Polynomial Deg=3, 2-Block CNN">
+      </div>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label for="tag_id">Primary Tag</label>
+        <select id="tag_id" name="tag_id">
+          <option value="">-- Select Tag --</option>
+          {% for t in tags %}
+            <option value="{{ t.id }}">{{ t.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="dataset_id">Linked Dataset (Optional)</label>
+        <select id="dataset_id" name="dataset_id">
+          <option value="">-- None --</option>
+          {% for d in datasets %}
+            <option value="{{ d.id }}">{{ d.name }} (.{{ d.file_format }})</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="description">Description &amp; Notes</label>
+      <textarea id="description" name="description" rows="3" placeholder="Explain preprocessing steps, validation behavior, or key takeaways..."></textarea>
+    </div>
+
+    <div class="form-group">
+      <label>Metrics (JSONB)</label>
+      <div id="metrics-container">
+        <div class="kv-row">
+          <input type="text" name="metric_key[]" placeholder="e.g. Test Accuracy or R2">
+          <input type="text" name="metric_val[]" placeholder="e.g. 0.94">
+          <button type="button" class="btn btn-sm btn-danger" onclick="this.parentElement.remove()">Remove</button>
+        </div>
+        <div class="kv-row">
+          <input type="text" name="metric_key[]" placeholder="e.g. Val Loss or MSE">
+          <input type="text" name="metric_val[]" placeholder="e.g. 0.18">
+          <button type="button" class="btn btn-sm btn-danger" onclick="this.parentElement.remove()">Remove</button>
+        </div>
+      </div>
+      <button type="button" class="btn btn-sm" onclick="addKvRow('metrics-container','metric_key[]','metric_val[]','Metric Name','Value')">+ Add Metric</button>
+    </div>
+
+    <div class="form-group">
+      <label>Hyperparameters / Layers (JSONB)</label>
+      <div id="params-container">
+        <div class="kv-row">
+          <input type="text" name="param_key[]" placeholder="e.g. optimizer or degree">
+          <input type="text" name="param_val[]" placeholder="e.g. Adam (lr=0.001)">
+          <button type="button" class="btn btn-sm btn-danger" onclick="this.parentElement.remove()">Remove</button>
+        </div>
+      </div>
+      <button type="button" class="btn btn-sm" onclick="addKvRow('params-container','param_key[]','param_val[]','Parameter','Value')">+ Add Parameter</button>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label for="model_file">Upload Model (.keras / .pkl / .zip)</label>
+        <input type="file" id="model_file" name="model_file">
+      </div>
+      <div class="form-group">
+        <label for="model_file_url">Or External Model URL (Persistent on Render)</label>
+        <input type="url" id="model_file_url" name="model_file_url" placeholder="https://...">
+      </div>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label for="plot_image">Upload Plot Image (.png / .jpg)</label>
+        <input type="file" id="plot_image" name="plot_image" accept="image/*">
+      </div>
+      <div class="form-group">
+        <label for="plot_image_url">Or External Plot Image URL</label>
+        <input type="url" id="plot_image_url" name="plot_image_url" placeholder="https://...">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+        <input type="checkbox" name="is_public" checked style="width:auto;">
+        Make this project public
+      </label>
+    </div>
+
+    <button type="submit" class="btn btn-yellow">Publish Project</button>
+  </form>
+</div>
+{% endblock %}

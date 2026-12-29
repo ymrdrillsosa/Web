@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Home — Ymr's Too Very Basic ML Tool{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div>
+    <span class="hero-badge">NO-CODE DESKTOP ML + COMMUNITY PORTAL</span>
+    <h1>Ymr's Too Very Basic Machine Learning Tool</h1>
+    <p>
+      Preprocess tabular &amp; image datasets, train classic Scikit-Learn models, and build Keras neural networks visually on your desktop — then publish your datasets, trained models, and evaluation metrics right here.
+    </p>
+    <div class="hero-cta">
+      <a href="{{ github_download_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-yellow">Download Desktop App</a>
+      <a href="{{ url_for('how_to_use') }}" class="btn">How to Use</a>
+      <a href="{{ url_for('ml_basics') }}" class="btn">Learn ML Basics</a>
+      <a href="{{ url_for('project_new') }}" class="btn btn-dark">+ Share Project</a>
+    </div>
+  </div>
+  <div class="hero-visual">
+    <img src="{{ url_for('static', filename='img/logo.png') }}" alt="Ymr ML Dragon Logo">
+    <small>PySide6 · Scikit-Learn · Keras</small>
+  </div>
+</section>
+
+<section class="stats-grid">
+  <div class="stat-card accent">
+    <div class="stat-num">{{ stats.projects }}</div>
+    <div class="stat-label">Public Projects</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-num">{{ stats.datasets }}</div>
+    <div class="stat-label">Shared Datasets</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-num">{{ stats.users }}</div>
+    <div class="stat-label">Members</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-num">{{ stats.comments }}</div>
+    <div class="stat-label">Discussions</div>
+  </div>
+</section>
+
+<div class="section-header">
+  <h2>Latest Projects</h2>
+  <a href="{{ url_for('projects') }}" class="btn btn-sm">Browse All →</a>
+</div>
+
+{% if recent_projects %}
+  <div class="card-grid">
+    {% for p in recent_projects %}
+      <article class="card">
+        <div class="card-meta">
+          <span class="badge">{{ p.tag_name or 'General' }}</span>
+          <span class="badge badge-white">{{ 'Neural Network' if p.model_type == 'neural_network' else 'Classic ML' }}</span>
+        </div>
+        <h3 class="card-title">
+          <a href="{{ url_for('project_detail', project_id=p.id) }}">{{ p.title }}</a>
+        </h3>
+        <div class="card-meta">
+          <span><strong>{{ p.algorithm }}</strong></span>
+          <span>· by {{ p.author_name }}</span>
+          <span>· {{ p.comment_count }} comments</span>
+        </div>
+        {% if p.metrics_json %}
+          <div class="metric-pills">
+            {% for k, v in p.metrics_json.items() %}
+              <span class="metric-pill">{{ k }}: <strong>{{ v }}</strong></span>
+            {% endfor %}
+          </div>
+        {% endif %}
+        <div style="margin-top:auto;">
+          <a href="{{ url_for('project_detail', project_id=p.id) }}" class="btn btn-sm btn-yellow">View Project</a>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="callout">
+    No public projects yet. <a href="{{ url_for('project_new') }}"><strong>Be the first to share a trained model!</strong></a>
+  </div>
+{% endif %}
+
+<div class="section-header">
+  <h2>Recent Datasets</h2>
+  <a href="{{ url_for('datasets') }}" class="btn btn-sm">All Datasets →</a>
+</div>
+
+{% if recent_datasets %}
+  <div class="card-grid">
+    {% for d in recent_datasets %}
+      <article class="card">
+        <div class="card-meta">
+          <span class="badge">.{{ d.file_format|upper }}</span>
+          <span class="badge badge-white">{{ d.data_type|capitalize }}</span>
+        </div>
+        <h3 class="card-title">{{ d.name }}</h3>
+        <p style="margin:0; color:var(--ink-muted); font-size:0.9rem;">{{ d.description or 'No description provided.' }}</p>
+        <div class="card-meta">
+          <span>by {{ d.author_name }}</span>
+          {% if d.file_size_kb %}<span>· {{ d.file_size_kb }} KB</span>{% endif %}
+        </div>
+        <div style="margin-top:auto;">
+          <a href="{{ d.file_path }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-yellow">Download Dataset</a>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="callout">
+    No datasets uploaded yet. <a href="{{ url_for('dataset_new') }}"><strong>Upload a .csv, .xlsx, or .zip dataset!</strong></a>
+  </div>
+{% endif %}
+{% endblock %}

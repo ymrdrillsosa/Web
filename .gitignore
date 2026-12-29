@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Environment secrets (NEVER commit .env to GitHub)
+.env
+.env.local
+
+# Local runtime uploads
+uploads/*
+!uploads/.gitkeep
+
+# Local SQLite fallback (if used for offline dev)
+*.db
+*.sqlite3
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

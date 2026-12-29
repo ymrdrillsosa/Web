@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}How to Use — Ymr's Too Very Basic ML Tool{% endblock %}
+
+{% block content %}
+<div class="section-header">
+  <h2>How to Use the Desktop Application</h2>
+  <a href="{{ github_download_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-yellow">Download from GitHub</a>
+</div>
+
+<div class="callout">
+  <strong>Quick Start:</strong> Clone or download the repository from GitHub, install dependencies
+  (<code>PySide6</code>, <code>pandas</code>, <code>numpy</code>, <code>matplotlib</code>, <code>Pillow</code>, <code>scikit-learn</code>, <code>openpyxl</code>, <code>tensorflow</code>),
+  and launch with <code>python main.py</code>.
+</div>
+
+<div class="guide-grid">
+  <section class="guide-step">
+    <div class="step-num">01</div>
+    <h3>Data Preprocessing → Table Data</h3>
+    <p style="color:var(--ink-muted); font-size:0.92rem;">Clean, inspect, and split CSV or Excel datasets without writing a single line of code.</p>
+    <ul>
+      <li><strong>Imputation:</strong> Missing cells are highlighted in red. Fill them with Average, Min, Max, or Mode.</li>
+      <li><strong>Encoding:</strong> Convert categorical columns using Label Encoding or in-place One-Hot Encoding (protected against missing values).</li>
+      <li><strong>Normalization:</strong> Scale numeric features with Min-Max (0–1), Z-Score (Standard), or Robust (IQR).</li>
+      <li><strong>Relations:</strong> Select columns with <code>Shift + Click</code> to explore 8 Matplotlib charts (Scatter, 3D Scatter, Heatmap, Box, Histogram, etc.).</li>
+      <li><strong>Split:</strong> Assign <code>X Features</code> and <code>Y Features</code>, set Test Size &amp; Random State, and export <code>x_train</code>, <code>x_test</code>, <code>y_train</code>, <code>y_test</code>.</li>
+    </ul>
+  </section>
+
+  <section class="guide-step">
+    <div class="step-num">02</div>
+    <h3>Data Preprocessing → Image Data</h3>
+    <p style="color:var(--ink-muted); font-size:0.92rem;">Build a shared augmentation recipe and batch-process entire image folders for CNN training.</p>
+    <ul>
+      <li><strong>Select Folder:</strong> Browse all images in a directory with live non-destructive preview.</li>
+      <li><strong>Geometry &amp; Format:</strong> Resize (<code>W:H</code>), Zoom, Random Crop, Translation, Horizontal/Vertical Flip, and Grayscale conversion.</li>
+      <li><strong>Live Sliders:</strong> Adjust Rotate (<code>-180°..180°</code>), Brightness, Contrast, Saturation, Hue Shift, Gaussian Blur, and Gaussian Noise in real time.</li>
+      <li><strong>Batch Export:</strong> Save changes in place or export to a new <code>augmented_&lt;folder&gt;</code> directory with a live 3D progress bar.</li>
+    </ul>
+  </section>
+
+  <section class="guide-step">
+    <div class="step-num">03</div>
+    <h3>Build a Model (Classic ML)</h3>
+    <p style="color:var(--ink-muted); font-size:0.92rem;">Train and evaluate Scikit-Learn models directly from your exported split folder.</p>
+    <ul>
+      <li><strong>Load Split Folder:</strong> Automatically maps <code>x_train</code>, <code>x_test</code>, <code>y_train</code>, and <code>y_test</code> in one click.</li>
+      <li><strong>Regression (6 Methods):</strong> Simple/Multiple Linear, Polynomial (selectable Degree 1–10), SVR, Decision Tree, and Random Forest.</li>
+      <li><strong>Classification (7 Methods):</strong> Logistic Regression, KNN, Linear SVM, Kernel RBF SVM, Naive Bayes, Decision Tree, and Random Forest.</li>
+      <li><strong>Visual Diagnostics &amp; Export:</strong> Inspect R² Actual vs. Predicted, Regression Curve, Residuals, Confusion Matrix, and ROC Curve — then export <code>y_pred</code> and metrics.</li>
+    </ul>
+  </section>
+
+  <section class="guide-step">
+    <div class="step-num">04</div>
+    <h3>Create a Neural Network (Keras)</h3>
+    <p style="color:var(--ink-muted); font-size:0.92rem;">Visually drag and drop layers to design, validate, compile, and train ANN or CNN architectures.</p>
+    <ul>
+      <li><strong>7 Built-In Layers:</strong> <code>Input</code> (1D Tabular or 2D Image), <code>Dense</code>, <code>Conv2D</code>, <code>Pooling</code>, <code>Flatten</code>, <code>Dropout</code>, and <code>BatchNormalization</code>.</li>
+      <li><strong>Smart Shape Guard:</strong> Live tensor shape tracking prevents invalid 1D/2D mixes, missing Flatten layers, and CNN spatial collapse before compiling.</li>
+      <li><strong>Async Compile &amp; Train:</strong> Background training threads with dedicated Epoch/Batch and Overall progress bars plus a Stop button.</li>
+      <li><strong>Save &amp; Reload:</strong> Export trained models as <code>.keras</code> files, reload them back into the visual chain anytime, and view Loss/Accuracy, Confusion Matrix, or ROC plots.</li>
+    </ul>
+  </section>
+</div>
+
+<div class="card">
+  <h3 class="card-title">Sharing Your Results on This Portal</h3>
+  <p style="margin:0; color:var(--ink-muted);">
+    Once you finish preprocessing or training in the desktop app, upload your dataset under <strong>Datasets</strong> and publish your model summary, metrics (Accuracy, R², Loss, F1), hyperparameters, and graph screenshots under <strong>Projects</strong> so others can learn from your experiments and leave feedback.
+  </p>
+</div>
+{% endblock %}

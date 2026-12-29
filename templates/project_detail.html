@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}{{ project.title }} — Ymr's Too Very Basic ML Tool{% endblock %}
+
+{% block content %}
+<div class="section-header">
+  <h2>{{ project.title }}</h2>
+  <div style="display:flex; gap:10px; flex-wrap:wrap;">
+    <a href="{{ url_for('projects') }}" class="btn btn-sm">← All Projects</a>
+    {% if project.model_file_path %}
+      <a href="{{ project.model_file_path }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-yellow">Download Model File</a>
+    {% endif %}
+    {% if current_user and current_user.id == project.user_id %}
+      <form method="post" action="{{ url_for('project_delete', project_id=project.id) }}" onsubmit="return confirm('Delete this project permanently?');">
+        <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:24px;">
+  <div class="card-meta">
+    <span class="badge">{{ project.tag_name or 'General' }}</span>
+    <span class="badge badge-white">{{ 'Neural Network' if project.model_type == 'neural_network' else 'Classic ML' }}</span>
+    <span class="badge badge-dark">{{ project.algorithm }}</span>
+    <span>Published by <strong>{{ project.author_name }}</strong> on {{ project.created_at.strftime('%Y-%m-%d') }}</span>
+  </div>
+
+  <p style="margin:6px 0 0; font-size:0.98rem;">{{ project.description or 'No description provided.' }}</p>
+
+  {% if project.dataset_name %}
+    <div class="callout" style="margin:8px 0 0;">
+      <strong>Linked Dataset:</strong> {{ project.dataset_name }} (.{{ project.dataset_format|upper }})
+      {% if project.dataset_path %}
+        — <a href="{{ project.dataset_path }}" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;"><strong>Download Dataset</strong></a>
+      {% endif %}
+    </div>
+  {% endif %}
+</div>
+
+<div class="form-row" style="margin-bottom:28px;">
+  <div class="card">
+    <h3 class="card-title">Evaluation Metrics</h3>
+    {% if project.metrics_json %}
+      <div class="metric-pills">
+        {% for k, v in project.metrics_json.items() %}
+          <span class="metric-pill">{{ k }}: <strong>{{ v }}</strong></span>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p style="color:var(--ink-muted); margin:0;">No metrics recorded.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3 class="card-title">Hyperparameters / Architecture</h3>
+    {% if project.hyperparameters_json %}
+      <div class="metric-pills">
+        {% for k, v in project.hyperparameters_json.items() %}
+          <span class="metric-pill">{{ k }}: <strong>{{ v }}</strong></span>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p style="color:var(--ink-muted); margin:0;">No hyperparameters recorded.</p>
+    {% endif %}
+  </div>
+</div>
+
+{% if project.plot_image_path %}
+  <div class="card" style="margin-bottom:28px;">
+    <h3 class="card-title">Evaluation Plot / Confusion Matrix</h3>
+    <img src="{{ project.plot_image_path }}" alt="Project Plot" class="plot-preview">
+  </div>
+{% endif %}
+
+<div class="section-header">
+  <h2>Discussion ({{ comments|length }})</h2>
+</div>
+
+{% if current_user %}
+  <form method="post" action="{{ url_for('add_comment', project_id=project.id) }}" class="card" style="margin-bottom:20px;">
+    <label for="content">Add a comment or feedback</label>
+    <textarea id="content" name="content" rows="3" required placeholder="Share feedback on architecture, overfitting checks, or preprocessing..."></textarea>
+    <div>
+      <button type="submit" class="btn btn-yellow">Post Comment</button>
+    </div>
+  </form>
+{% else %}
+  <div class="callout">
+    <a href="{{ url_for('login', next=request.path) }}"><strong>Log in</strong></a> to post a comment on this project.
+  </div>
+{% endif %}
+
+{% for c in comments %}
+  <div class="comment-item">
+    <div class="comment-head">
+      <strong>{{ c.author_name }}</strong>
+      <span>{{ c.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
+    </div>
+    <p style="margin:0;">{{ c.content }}</p>
+  </div>
+{% else %}
+  <p style="color:var(--ink-muted);">No comments yet.</p>
+{% endfor %}
+{% endblock %}

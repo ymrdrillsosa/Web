@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}ML Basics — Ymr's Too Very Basic ML Tool{% endblock %}
+
+{% block content %}
+<div class="section-header">
+  <h2>Machine Learning Basics (Theory Guide)</h2>
+  <a href="{{ url_for('how_to_use') }}" class="btn btn-sm">See App Guide →</a>
+</div>
+
+<p style="color:var(--ink-muted); max-width:780px; margin-top:0;">
+  New to machine learning? Here is a concise overview of the core concepts behind every screen in Ymr's ML Tool.
+</p>
+
+<div class="guide-grid">
+  <article class="guide-step">
+    <div class="step-num">1</div>
+    <h3>What is Supervised Learning?</h3>
+    <p>
+      In supervised learning, a model learns a mapping from input features (<strong>X</strong>) to known target labels (<strong>Y</strong>) using historical examples. Once trained, it predicts <strong>Y</strong> for unseen test data.
+    </p>
+    <ul>
+      <li><strong>Regression:</strong> Predicts a continuous number (e.g., house price, salary, temperature).</li>
+      <li><strong>Classification:</strong> Predicts a discrete category (e.g., spam vs. ham, cat vs. dog, 3-class shapes).</li>
+    </ul>
+  </article>
+
+  <article class="guide-step">
+    <div class="step-num">2</div>
+    <h3>Why Preprocessing Matters</h3>
+    <p>
+      Real-world data is messy. Raw tables with missing values, text labels, or wildly different numeric scales can break or bias algorithms.
+    </p>
+    <ul>
+      <li><strong>Imputation:</strong> Replaces empty cells with Mean, Median/Mode, Min, or Max so models don't crash.</li>
+      <li><strong>Encoding:</strong> Turns text categories into numbers (Label Encoding for ordinal/targets, One-Hot for unordered categories).</li>
+      <li><strong>Normalization:</strong> Brings features onto a comparable scale (crucial for KNN, SVM, and Neural Networks).</li>
+      <li><strong>Train/Test Split:</strong> Holds back a portion (commonly 20%) to measure real generalization.</li>
+    </ul>
+  </article>
+
+  <article class="guide-step">
+    <div class="step-num">3</div>
+    <h3>Evaluating Models (Metrics)</h3>
+    <ul>
+      <li><strong>R² (R-Squared):</strong> Explains how much variance a regression model captures (closer to 1.0 is better).</li>
+      <li><strong>MAE &amp; MSE:</strong> Average prediction error in regression (lower is better).</li>
+      <li><strong>Accuracy:</strong> Percentage of correct classifications (can be misleading on imbalanced classes).</li>
+      <li><strong>Confusion Matrix:</strong> Shows exact true/false positives and negatives per class.</li>
+      <li><strong>ROC Curve &amp; AUC:</strong> Measures how well a classifier separates classes across decision thresholds.</li>
+    </ul>
+  </article>
+
+  <article class="guide-step">
+    <div class="step-num">4</div>
+    <h3>ANN vs. CNN (Neural Networks)</h3>
+    <ul>
+      <li><strong>ANN (Dense Networks):</strong> Best for 1D tabular data. Every neuron connects to all neurons in the previous layer.</li>
+      <li><strong>CNN (Convolutional Networks):</strong> Best for 2D images. <code>Conv2D</code> filters detect edges, textures, and shapes; <code>Pooling</code> shrinks spatial size; <code>Flatten</code> bridges 2D feature maps into final <code>Dense</code> classification layers.</li>
+      <li><strong>Activation Functions:</strong> <code>ReLU</code> for hidden layers; <code>Sigmoid</code> for binary output; <code>Softmax</code> for multi-class probabilities; <code>Linear</code> for regression.</li>
+    </ul>
+  </article>
+</div>
+
+<div class="callout">
+  <strong>Watch Out for Overfitting!</strong><br>
+  A model achieving <strong>100% training accuracy</strong> is not always a great model — it may have simply memorized the training set instead of learning general patterns. Always compare <strong>Training</strong> vs. <strong>Validation/Test</strong> metrics, use <code>Dropout</code> or <code>BatchNormalization</code> in neural networks, and inspect the Confusion Matrix or Residual Plot before trusting a score.
+</div>
+{% endblock %}
