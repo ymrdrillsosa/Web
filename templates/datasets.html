@@ -42,7 +42,12 @@
           <span>· Used in {{ d.project_count }} project(s)</span>
         </div>
         <div style="margin-top:auto;">
-          <a href="{{ url_for('dataset_download', dataset_id=d.id) }}" class="btn btn-sm btn-yellow">Download Dataset</a>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="{{ url_for('dataset_download', dataset_id=d.id) }}" class="btn btn-sm btn-yellow">Download Dataset</a>
+            {% if (current_user and current_user.id == d.user_id) or current_admin %}
+              <a href="{{ url_for('dataset_edit', dataset_id=d.id) }}" class="btn btn-sm">Edit</a>
+            {% endif %}
+          </div>
         </div>
       </article>
     {% endfor %}

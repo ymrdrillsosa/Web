@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Edit Dataset — Ymr's Too Very Basic ML Tool{% endblock %}
+
+{% block content %}
+<div class="form-panel">
+  <div class="section-header">
+    <h2>Edit Dataset</h2>
+    <a href="{{ url_for('profile') }}" class="btn btn-sm">Cancel</a>
+  </div>
+
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="form-group">
+      <label for="name">Dataset Name *</label>
+      <input type="text" id="name" name="name" required value="{{ dataset.name }}">
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label for="data_type">Data Type *</label>
+        <select id="data_type" name="data_type">
+          <option value="tabular" {% if dataset.data_type == 'tabular' %}selected{% endif %}>Tabular (CSV / XLSX)</option>
+          <option value="image" {% if dataset.data_type == 'image' %}selected{% endif %}>Image Dataset (ZIP)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="file_format">File Format *</label>
+        <select id="file_format" name="file_format">
+          <option value="csv" {% if dataset.file_format == 'csv' %}selected{% endif %}>.CSV</option>
+          <option value="xlsx" {% if dataset.file_format == 'xlsx' %}selected{% endif %}>.XLSX</option>
+          <option value="zip" {% if dataset.file_format == 'zip' %}selected{% endif %}>.ZIP</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="description">Description</label>
+      <textarea id="description" name="description" rows="3">{{ dataset.description or '' }}</textarea>
+    </div>
+
+    <div class="callout" style="margin:12px 0 16px;">
+      <strong>Current File:</strong> {{ dataset.file_name or dataset.file_path }}<br>
+      <small style="color:var(--ink-muted);">Leave the upload and URL fields blank to keep the existing file unchanged.</small>
+    </div>
+
+    <div class="form-group">
+      <label for="dataset_file">Replace File (.csv, .xlsx, .zip — up to 15 MB)</label>
+      <input type="file" id="dataset_file" name="dataset_file" accept=".csv,.xlsx,.zip">
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label for="file_url">Or Replace with External URL</label>
+        <input type="url" id="file_url" name="file_url"
+               value="{{ dataset.file_path if dataset.file_path and dataset.file_path.startswith('http') else '' }}"
+               placeholder="https://...">
+      </div>
+      <div class="form-group">
+        <label for="file_size_kb">Approximate Size in KB</label>
+        <input type="number" id="file_size_kb" name="file_size_kb" min="1" value="{{ dataset.file_size_kb or '' }}">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+        <input type="checkbox" name="is_public" {% if dataset.is_public %}checked{% endif %} style="width:auto;">
+        Make this dataset public
+      </label>
+    </div>
+
+    <button type="submit" class="btn btn-yellow">Save Changes</button>
+  </form>
+</div>
+{% endblock %}

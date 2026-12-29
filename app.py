@@ -702,6 +702,94 @@ def dataset_download(dataset_id):
     return redirect(url_for("datasets"))
 
 
+@app.route("/datasets/<int:dataset_id>/edit", methods=["GET", "POST"])
+@login_required
+def dataset_edit(dataset_id):
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM datasets WHERE id = %s", (dataset_id,))
+            ds = cur.fetchone()
+    if not ds:
+        abort(404)
+    is_owner = ds["user_id"] == session["user"]["id"]
+    is_admin = bool(session.get("admin"))
+    if not is_owner and not is_admin:
+        abort(403)
+
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()[:120]
+        description = request.form.get("description", "").strip()[:1500] or None
+        file_format = request.form.get("file_format", ds["file_format"]).strip().lower()
+        data_type = request.form.get("data_type", ds["data_type"]).strip().lower()
+        external_url = request.form.get("file_url", "").strip()
+        is_public = request.form.get("is_public") == "on"
+
+        if not name:
+            flash("Dataset name is required.", "danger")
+            return render_template("dataset_edit.html", dataset=ds)
+
+        if file_format not in ALLOWED_DATASET_EXTS:
+            file_format = ds["file_format"]
+        if data_type not in ("tabular", "image"):
+            data_type = ds["data_type"]
+
+        file_path = ds["file_path"]
+        file_name = ds["file_name"]
+        file_data = ds["file_data"]
+        file_size_kb = ds["file_size_kb"]
+
+        uploaded = request.files.get("dataset_file")
+        if uploaded and uploaded.filename:
+            saved, err = _read_upload_bytes(uploaded, ALLOWED_DATASET_EXTS)
+            if err:
+                flash(err, "danger")
+                return render_template("dataset_edit.html", dataset=ds)
+            file_name, file_data, file_size_kb = saved
+            file_format = _ext(file_name)
+            file_path = url_for("dataset_download", dataset_id=dataset_id)
+        elif external_url and external_url != ds["file_path"]:
+            if not _is_safe_http_url(external_url):
+                flash("External URL must be a valid http:// or https:// address.", "danger")
+                return render_template("dataset_edit.html", dataset=ds)
+            file_path = external_url[:500]
+            file_name = None
+            file_data = None
+            raw_size = request.form.get("file_size_kb", "").strip()
+            file_size_kb = int(raw_size) if raw_size.isdigit() else file_size_kb
+        else:
+            raw_size = request.form.get("file_size_kb", "").strip()
+            if raw_size.isdigit():
+                file_size_kb = int(raw_size)
+
+        with get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE datasets
+                    SET name = %s, description = %s, file_format = %s, data_type = %s,
+                        file_path = %s, file_name = %s, file_data = %s,
+                        file_size_kb = %s, is_public = %s
+                    WHERE id = %s
+                    """,
+                    (
+                        name,
+                        description,
+                        file_format,
+                        data_type,
+                        file_path,
+                        file_name,
+                        file_data,
+                        file_size_kb,
+                        is_public,
+                        dataset_id,
+                    ),
+                )
+        flash("Dataset updated successfully.", "success")
+        return redirect(url_for("profile"))
+
+    return render_template("dataset_edit.html", dataset=ds)
+
+
 @app.route("/datasets/<int:dataset_id>/delete", methods=["POST"])
 @login_required
 def dataset_delete(dataset_id):
@@ -1015,6 +1103,137 @@ def project_plot_image(project_id):
     if fpath.startswith("/uploads/") and (UPLOAD_DIR / fpath[len("/uploads/"):]).is_file():
         return send_from_directory(UPLOAD_DIR, fpath[len("/uploads/"):])
     abort(404)
+
+
+@app.route("/projects/<int:project_id>/edit", methods=["GET", "POST"])
+@login_required
+def project_edit(project_id):
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM projects WHERE id = %s", (project_id,))
+            proj = cur.fetchone()
+            if not proj:
+                abort(404)
+            is_owner = proj["user_id"] == session["user"]["id"]
+            is_admin = bool(session.get("admin"))
+            if not is_owner and not is_admin:
+                abort(403)
+            cur.execute("SELECT * FROM tags ORDER BY name ASC")
+            tags = cur.fetchall()
+            cur.execute(
+                """
+                SELECT id, name, file_format, data_type
+                FROM datasets
+                WHERE is_public = TRUE OR user_id = %s
+                ORDER BY created_at DESC
+                """,
+                (session["user"]["id"],),
+            )
+            dataset_options = cur.fetchall()
+
+    if request.method == "POST":
+        title = request.form.get("title", "").strip()[:150]
+        description = request.form.get("description", "").strip()[:2000] or None
+        model_type = request.form.get("model_type", proj["model_type"]).strip()
+        algorithm = request.form.get("algorithm", "").strip()[:80]
+        raw_dataset_id = request.form.get("dataset_id", "").strip()
+        raw_tag_id = request.form.get("tag_id", "").strip()
+        is_public = request.form.get("is_public") == "on"
+
+        if not title or not algorithm:
+            flash("Project title and algorithm/architecture name are required.", "danger")
+            return render_template("project_edit.html", project=proj, tags=tags, datasets=dataset_options)
+
+        dataset_id = int(raw_dataset_id) if raw_dataset_id.isdigit() else None
+        tag_id = int(raw_tag_id) if raw_tag_id.isdigit() else None
+        if model_type not in ("classic_ml", "neural_network"):
+            model_type = proj["model_type"]
+
+        model_file_path = proj["model_file_path"]
+        model_file_name = proj["model_file_name"]
+        model_file_data = proj["model_file_data"]
+        model_url = request.form.get("model_file_url", "").strip()
+        model_upload = request.files.get("model_file")
+        if model_upload and model_upload.filename:
+            saved, err = _read_upload_bytes(model_upload, ALLOWED_MODEL_EXTS)
+            if err:
+                flash(err, "danger")
+                return render_template("project_edit.html", project=proj, tags=tags, datasets=dataset_options)
+            model_file_name, model_file_data, _ = saved
+            model_file_path = url_for("project_download_model", project_id=project_id)
+        elif model_url and model_url != (proj["model_file_path"] or ""):
+            if not _is_safe_http_url(model_url):
+                flash("Model URL must be a valid http:// or https:// address.", "danger")
+                return render_template("project_edit.html", project=proj, tags=tags, datasets=dataset_options)
+            model_file_path = model_url[:500]
+            model_file_name = None
+            model_file_data = None
+
+        plot_image_path = proj["plot_image_path"]
+        plot_image_name = proj["plot_image_name"]
+        plot_image_data = proj["plot_image_data"]
+        plot_url = request.form.get("plot_image_url", "").strip()
+        plot_upload = request.files.get("plot_image")
+        if plot_upload and plot_upload.filename:
+            saved, err = _read_upload_bytes(plot_upload, ALLOWED_IMAGE_EXTS)
+            if err:
+                flash(err, "danger")
+                return render_template("project_edit.html", project=proj, tags=tags, datasets=dataset_options)
+            plot_image_name, plot_image_data, _ = saved
+            plot_image_path = url_for("project_plot_image", project_id=project_id)
+        elif plot_url and plot_url != (proj["plot_image_path"] or ""):
+            if not _is_safe_http_url(plot_url):
+                flash("Plot image URL must be a valid http:// or https:// address.", "danger")
+                return render_template("project_edit.html", project=proj, tags=tags, datasets=dataset_options)
+            plot_image_path = plot_url[:500]
+            plot_image_name = None
+            plot_image_data = None
+
+        metrics_dict = _parse_kv_json(
+            request.form.getlist("metric_key[]"),
+            request.form.getlist("metric_val[]"),
+        )
+        hyper_dict = _parse_kv_json(
+            request.form.getlist("param_key[]"),
+            request.form.getlist("param_val[]"),
+        )
+
+        with get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE projects
+                    SET dataset_id = %s, tag_id = %s, title = %s, description = %s,
+                        model_type = %s, algorithm = %s,
+                        model_file_path = %s, model_file_name = %s, model_file_data = %s,
+                        metrics_json = %s::jsonb, hyperparameters_json = %s::jsonb,
+                        plot_image_path = %s, plot_image_name = %s, plot_image_data = %s,
+                        is_public = %s
+                    WHERE id = %s
+                    """,
+                    (
+                        dataset_id,
+                        tag_id,
+                        title,
+                        description,
+                        model_type,
+                        algorithm,
+                        model_file_path,
+                        model_file_name,
+                        model_file_data,
+                        json.dumps(metrics_dict) if metrics_dict else None,
+                        json.dumps(hyper_dict) if hyper_dict else None,
+                        plot_image_path,
+                        plot_image_name,
+                        plot_image_data,
+                        is_public,
+                        project_id,
+                    ),
+                )
+        flash("Project updated successfully.", "success")
+        return redirect(url_for("project_detail", project_id=project_id))
+
+    return render_template("project_edit.html", project=proj, tags=tags, datasets=dataset_options)
 
 
 @app.route("/projects/<int:project_id>/delete", methods=["POST"])

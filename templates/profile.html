@@ -37,6 +37,7 @@
             <td><span class="badge">{{ p.tag_name or 'None' }}</span></td>
             <td>{{ 'Public' if p.is_public else 'Private' }}</td>
             <td>
+              <a href="{{ url_for('project_edit', project_id=p.id) }}" class="btn btn-sm btn-yellow">Edit</a>
               <form method="post" action="{{ url_for('project_delete', project_id=p.id) }}" onsubmit="return confirm('Delete this project?');" style="display:inline;">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button type="submit" class="btn btn-sm btn-danger">Delete</button>
@@ -75,6 +76,7 @@
             <td>{{ 'Public' if d.is_public else 'Private' }}</td>
             <td>
               <a href="{{ url_for('dataset_download', dataset_id=d.id) }}" class="btn btn-sm">Download</a>
+              <a href="{{ url_for('dataset_edit', dataset_id=d.id) }}" class="btn btn-sm btn-yellow">Edit</a>
               <form method="post" action="{{ url_for('dataset_delete', dataset_id=d.id) }}" onsubmit="return confirm('Delete this dataset?');" style="display:inline;">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button type="submit" class="btn btn-sm btn-danger">Delete</button>

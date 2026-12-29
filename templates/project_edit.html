@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Edit Project — Ymr's Too Very Basic ML Tool{% endblock %}
+
+{% block content %}
+<div class="form-panel">
+  <div class="section-header">
+    <h2>Edit Project</h2>
+    <a href="{{ url_for('project_detail', project_id=project.id) }}" class="btn btn-sm">Cancel</a>
+  </div>
+
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <div class="form-group">
+      <label for="title">Project Title *</label>
+      <input type="text" id="title" name="title" required value="{{ project.title }}">
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label for="model_type">Model Category *</label>
+        <select id="model_type" name="model_type">
+          <option value="classic_ml" {% if project.model_type == 'classic_ml' %}selected{% endif %}>Classic ML (Scikit-Learn)</option>
+          <option value="neural_network" {% if project.model_type == 'neural_network' %}selected{% endif %}>Neural Network (Keras ANN/CNN)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="algorithm">Algorithm / Architecture *</label>
+        <input type="text" id="algorithm" name="algorithm" required value="{{ project.algorithm }}">
+      </div>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label for="tag_id">Primary Tag</label>
+        <select id="tag_id" name="tag_id">
+          <option value="">-- Select Tag --</option>
+          {% for t in tags %}
+            <option value="{{ t.id }}" {% if project.tag_id == t.id %}selected{% endif %}>{{ t.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="dataset_id">Linked Dataset (Optional)</label>
+        <select id="dataset_id" name="dataset_id">
+          <option value="">-- None --</option>
+          {% for d in datasets %}
+            <option value="{{ d.id }}" {% if project.dataset_id == d.id %}selected{% endif %}>{{ d.name }} (.{{ d.file_format }})</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="description">Description &amp; Notes</label>
+      <textarea id="description" name="description" rows="3">{{ project.description or '' }}</textarea>
+    </div>
+
+    <div class="form-group">
+      <label>Metrics (JSONB)</label>
+      <div id="metrics-container">
+        {% if project.metrics_json %}
+          {% for k, v in project.metrics_json.items() %}
+            <div class="kv-row">
+              <input type="text" name="metric_key[]" value="{{ k }}" placeholder="Metric Name">
+              <input type="text" name="metric_val[]" value="{{ v }}" placeholder="Value">
+              <button type="button" class="btn btn-sm btn-danger" onclick="this.parentElement.remove()">Remove</button>
+            </div>
+          {% endfor %}
+        {% else %}
+          <div class="kv-row">
+            <input type="text" name="metric_key[]" placeholder="e.g. Test Accuracy or R2">
+            <input type="text" name="metric_val[]" placeholder="e.g. 0.94">
+            <button type="button" class="btn btn-sm btn-danger" onclick="this.parentElement.remove()">Remove</button>
+          </div>
+        {% endif %}
+      </div>
+      <button type="button" class="btn btn-sm" onclick="addKvRow('metrics-container','metric_key[]','metric_val[]','Metric Name','Value')">+ Add Metric</button>
+    </div>
+
+    <div class="form-group">
+      <label>Hyperparameters / Layers (JSONB)</label>
+      <div id="params-container">
+        {% if project.hyperparameters_json %}
+          {% for k, v in project.hyperparameters_json.items() %}
+            <div class="kv-row">
+              <input type="text" name="param_key[]" value="{{ k }}" placeholder="Parameter">
+              <input type="text" name="param_val[]" value="{{ v }}" placeholder="Value">
+              <button type="button" class="btn btn-sm btn-danger" onclick="this.parentElement.remove()">Remove</button>
+            </div>
+          {% endfor %}
+        {% else %}
+          <div class="kv-row">
+            <input type="text" name="param_key[]" placeholder="e.g. optimizer or degree">
+            <input type="text" name="param_val[]" placeholder="e.g. Adam (lr=0.001)">
+            <button type="button" class="btn btn-sm btn-danger" onclick="this.parentElement.remove()">Remove</button>
+          </div>
+        {% endif %}
+      </div>
+      <button type="button" class="btn btn-sm" onclick="addKvRow('params-container','param_key[]','param_val[]','Parameter','Value')">+ Add Parameter</button>
+    </div>
+
+    <div class="callout" style="margin:12px 0 16px;">
+      <strong>Current Files:</strong>
+      Model: {{ project.model_file_name or project.model_file_path or 'None' }} ·
+      Plot: {{ project.plot_image_name or project.plot_image_path or 'None' }}<br>
+      <small style="color:var(--ink-muted);">Leave upload/URL fields blank to keep existing files unchanged.</small>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label for="model_file">Replace Model (.keras / .pkl / .zip)</label>
+        <input type="file" id="model_file" name="model_file">
+      </div>
+      <div class="form-group">
+        <label for="model_file_url">Or External Model URL</label>
+        <input type="url" id="model_file_url" name="model_file_url"
+               value="{{ project.model_file_path if project.model_file_path and project.model_file_path.startswith('http') else '' }}"
+               placeholder="https://...">
+      </div>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label for="plot_image">Replace Plot Image (.png / .jpg)</label>
+        <input type="file" id="plot_image" name="plot_image" accept="image/*">
+      </div>
+      <div class="form-group">
+        <label for="plot_image_url">Or External Plot Image URL</label>
+        <input type="url" id="plot_image_url" name="plot_image_url"
+               value="{{ project.plot_image_path if project.plot_image_path and project.plot_image_path.startswith('http') else '' }}"
+               placeholder="https://...">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+        <input type="checkbox" name="is_public" {% if project.is_public %}checked{% endif %} style="width:auto;">
+        Make this project public
+      </label>
+    </div>
+
+    <button type="submit" class="btn btn-yellow">Save Changes</button>
+  </form>
+</div>
+{% endblock %}
