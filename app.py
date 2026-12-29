@@ -7,6 +7,7 @@ import time
 import uuid
 from collections import defaultdict
 from functools import wraps
+import mimetypes
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -14,6 +15,7 @@ import psycopg
 from dotenv import load_dotenv
 from flask import (
     Flask,
+    Response,
     abort,
     flash,
     redirect,
@@ -310,6 +312,25 @@ def _save_upload(file_storage, allowed_exts):
     return (f"/uploads/{unique_name}", size_kb), None
 
 
+MAX_DB_UPLOAD_BYTES = 15 * 1024 * 1024  # 15 MB persistent storage limit in Neon
+
+
+def _read_upload_bytes(file_storage, allowed_exts):
+    if not file_storage or not file_storage.filename:
+        return None, None
+    ext = _ext(file_storage.filename)
+    if ext not in allowed_exts:
+        return None, f"Unsupported file format '.{ext}'. Allowed: {', '.join(sorted(allowed_exts))}."
+    data = file_storage.read()
+    if not data:
+        return None, "Uploaded file is empty."
+    if len(data) > MAX_DB_UPLOAD_BYTES:
+        return None, "Direct uploads are limited to 15 MB. For larger files, paste an external download URL."
+    safe_name = secure_filename(file_storage.filename) or f"file.{ext}"
+    size_kb = max(1, len(data) // 1024)
+    return (safe_name, data, size_kb), None
+
+
 def _parse_kv_json(keys, values):
     result = {}
     for k, v in zip(keys, values):
@@ -394,7 +415,7 @@ def ml_basics():
 
 @app.route("/uploads/<path:filename>")
 def uploaded_file(filename):
-    return send_from_directory(UPLOAD_DIR, filename)
+    return send_from_directory(UPLOAD_DIR, filename, as_attachment=_ext(filename) not in ALLOWED_IMAGE_EXTS)
 
 
 # ---------------------------------------------------------------------------
@@ -579,16 +600,19 @@ def dataset_new():
             return render_template("dataset_new.html")
 
         file_path = None
+        file_name = None
+        file_data = None
         file_size_kb = None
 
         uploaded = request.files.get("dataset_file")
         if uploaded and uploaded.filename:
-            saved, err = _save_upload(uploaded, ALLOWED_DATASET_EXTS)
+            saved, err = _read_upload_bytes(uploaded, ALLOWED_DATASET_EXTS)
             if err:
                 flash(err, "danger")
                 return render_template("dataset_new.html")
-            file_path, file_size_kb = saved
-            file_format = _ext(uploaded.filename)
+            file_name, file_data, file_size_kb = saved
+            file_format = _ext(file_name)
+            file_path = "db://stored"
         elif external_url:
             if not _is_safe_http_url(external_url):
                 flash("External URL must be a valid http:// or https:// address.", "danger")
@@ -609,8 +633,9 @@ def dataset_new():
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    INSERT INTO datasets (user_id, name, description, file_format, data_type, file_path, file_size_kb, is_public)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    INSERT INTO datasets (user_id, name, description, file_format, data_type, file_path, file_name, file_data, file_size_kb, is_public)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    RETURNING id
                     """,
                     (
                         session["user"]["id"],
@@ -619,14 +644,62 @@ def dataset_new():
                         file_format,
                         data_type,
                         file_path,
+                        file_name,
+                        file_data,
                         file_size_kb,
                         is_public,
                     ),
                 )
+                ds_id = cur.fetchone()["id"]
+                if file_data is not None:
+                    cur.execute(
+                        "UPDATE datasets SET file_path = %s WHERE id = %s",
+                        (url_for("dataset_download", dataset_id=ds_id), ds_id),
+                    )
         flash("Dataset published successfully.", "success")
         return redirect(url_for("datasets"))
 
     return render_template("dataset_new.html")
+
+
+@app.route("/datasets/<int:dataset_id>/download")
+def dataset_download(dataset_id):
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, user_id, name, file_format, file_path, file_name, file_data, is_public FROM datasets WHERE id = %s",
+                (dataset_id,),
+            )
+            ds = cur.fetchone()
+    if not ds:
+        abort(404)
+    is_owner = session.get("user") and session["user"]["id"] == ds["user_id"]
+    is_admin = bool(session.get("admin"))
+    if not ds["is_public"] and not is_owner and not is_admin:
+        abort(403)
+
+    if ds["file_data"] is not None:
+        fname = ds["file_name"] or f"{secure_filename(ds['name']) or 'dataset'}.{ds['file_format']}"
+        mime = mimetypes.guess_type(fname)[0] or "application/octet-stream"
+        return Response(
+            bytes(ds["file_data"]),
+            mimetype=mime,
+            headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+        )
+
+    fpath = ds["file_path"] or ""
+    if fpath.startswith("http://") or fpath.startswith("https://"):
+        return redirect(fpath)
+    if fpath.startswith("/uploads/"):
+        local_name = fpath[len("/uploads/"):]
+        if (UPLOAD_DIR / local_name).is_file():
+            return send_from_directory(UPLOAD_DIR, local_name, as_attachment=True)
+
+    flash(
+        "This older dataset file was cleared during a Render restart. Please re-upload it — new uploads are now saved permanently in Neon.",
+        "warning",
+    )
+    return redirect(url_for("datasets"))
 
 
 @app.route("/datasets/<int:dataset_id>/delete", methods=["POST"])
@@ -737,29 +810,35 @@ def project_new():
 
         # Model file or validated http(s) URL
         model_file_path = request.form.get("model_file_url", "").strip() or None
+        model_file_name = None
+        model_file_data = None
         if model_file_path and not _is_safe_http_url(model_file_path):
             flash("Model URL must be a valid http:// or https:// address.", "danger")
             return render_template("project_new.html", tags=tags, datasets=dataset_options)
         model_upload = request.files.get("model_file")
         if model_upload and model_upload.filename:
-            saved, err = _save_upload(model_upload, ALLOWED_MODEL_EXTS)
+            saved, err = _read_upload_bytes(model_upload, ALLOWED_MODEL_EXTS)
             if err:
                 flash(err, "danger")
                 return render_template("project_new.html", tags=tags, datasets=dataset_options)
-            model_file_path = saved[0]
+            model_file_name, model_file_data, _ = saved
+            model_file_path = "db://stored"
 
         # Plot image or validated http(s) URL
         plot_image_path = request.form.get("plot_image_url", "").strip() or None
+        plot_image_name = None
+        plot_image_data = None
         if plot_image_path and not _is_safe_http_url(plot_image_path):
             flash("Plot image URL must be a valid http:// or https:// address.", "danger")
             return render_template("project_new.html", tags=tags, datasets=dataset_options)
         plot_upload = request.files.get("plot_image")
         if plot_upload and plot_upload.filename:
-            saved, err = _save_upload(plot_upload, ALLOWED_IMAGE_EXTS)
+            saved, err = _read_upload_bytes(plot_upload, ALLOWED_IMAGE_EXTS)
             if err:
                 flash(err, "danger")
                 return render_template("project_new.html", tags=tags, datasets=dataset_options)
-            plot_image_path = saved[0]
+            plot_image_name, plot_image_data, _ = saved
+            plot_image_path = "db://stored"
 
         metrics_dict = _parse_kv_json(
             request.form.getlist("metric_key[]"),
@@ -776,10 +855,11 @@ def project_new():
                     """
                     INSERT INTO projects (
                         user_id, dataset_id, tag_id, title, description, model_type,
-                        algorithm, model_file_path, metrics_json, hyperparameters_json,
-                        plot_image_path, is_public
+                        algorithm, model_file_path, model_file_name, model_file_data,
+                        metrics_json, hyperparameters_json,
+                        plot_image_path, plot_image_name, plot_image_data, is_public
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, %s)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, %s, %s, %s)
                     RETURNING id
                     """,
                     (
@@ -791,13 +871,27 @@ def project_new():
                         model_type,
                         algorithm,
                         model_file_path[:500] if model_file_path else None,
+                        model_file_name,
+                        model_file_data,
                         json.dumps(metrics_dict) if metrics_dict else None,
                         json.dumps(hyper_dict) if hyper_dict else None,
                         plot_image_path[:500] if plot_image_path else None,
+                        plot_image_name,
+                        plot_image_data,
                         is_public,
                     ),
                 )
                 new_id = cur.fetchone()["id"]
+                if model_file_data is not None:
+                    cur.execute(
+                        "UPDATE projects SET model_file_path = %s WHERE id = %s",
+                        (url_for("project_download_model", project_id=new_id), new_id),
+                    )
+                if plot_image_data is not None:
+                    cur.execute(
+                        "UPDATE projects SET plot_image_path = %s WHERE id = %s",
+                        (url_for("project_plot_image", project_id=new_id), new_id),
+                    )
 
         flash("Project published!", "success")
         return redirect(url_for("project_detail", project_id=new_id))
@@ -862,6 +956,65 @@ def add_comment(project_id):
             )
     flash("Comment posted.", "success")
     return redirect(url_for("project_detail", project_id=project_id))
+
+
+@app.route("/projects/<int:project_id>/download-model")
+def project_download_model(project_id):
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, user_id, title, model_file_path, model_file_name, model_file_data, is_public FROM projects WHERE id = %s",
+                (project_id,),
+            )
+            proj = cur.fetchone()
+    if not proj:
+        abort(404)
+    is_owner = session.get("user") and session["user"]["id"] == proj["user_id"]
+    is_admin = bool(session.get("admin"))
+    if not proj["is_public"] and not is_owner and not is_admin:
+        abort(403)
+    if proj["model_file_data"] is not None:
+        fname = proj["model_file_name"] or f"model_{project_id}.keras"
+        mime = mimetypes.guess_type(fname)[0] or "application/octet-stream"
+        return Response(
+            bytes(proj["model_file_data"]),
+            mimetype=mime,
+            headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+        )
+    fpath = proj["model_file_path"] or ""
+    if fpath.startswith("http://") or fpath.startswith("https://"):
+        return redirect(fpath)
+    if fpath.startswith("/uploads/") and (UPLOAD_DIR / fpath[len("/uploads/"):]).is_file():
+        return send_from_directory(UPLOAD_DIR, fpath[len("/uploads/"):], as_attachment=True)
+    flash("Model file is unavailable (cleared on restart). Please re-upload it.", "warning")
+    return redirect(url_for("project_detail", project_id=project_id))
+
+
+@app.route("/projects/<int:project_id>/plot")
+def project_plot_image(project_id):
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, user_id, plot_image_path, plot_image_name, plot_image_data, is_public FROM projects WHERE id = %s",
+                (project_id,),
+            )
+            proj = cur.fetchone()
+    if not proj:
+        abort(404)
+    is_owner = session.get("user") and session["user"]["id"] == proj["user_id"]
+    is_admin = bool(session.get("admin"))
+    if not proj["is_public"] and not is_owner and not is_admin:
+        abort(403)
+    if proj["plot_image_data"] is not None:
+        fname = proj["plot_image_name"] or "plot.png"
+        mime = mimetypes.guess_type(fname)[0] or "image/png"
+        return Response(bytes(proj["plot_image_data"]), mimetype=mime)
+    fpath = proj["plot_image_path"] or ""
+    if fpath.startswith("http://") or fpath.startswith("https://"):
+        return redirect(fpath)
+    if fpath.startswith("/uploads/") and (UPLOAD_DIR / fpath[len("/uploads/"):]).is_file():
+        return send_from_directory(UPLOAD_DIR, fpath[len("/uploads/"):])
+    abort(404)
 
 
 @app.route("/projects/<int:project_id>/delete", methods=["POST"])

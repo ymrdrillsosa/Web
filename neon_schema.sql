@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS tags (
     description VARCHAR(255)
 );
 
--- 4. DATASETS
+-- 4. DATASETS (Persistent BYTEA storage in Neon OR external cloud URL)
 CREATE TABLE IF NOT EXISTS datasets (
     id           SERIAL PRIMARY KEY,
     user_id      INT          NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -46,12 +46,14 @@ CREATE TABLE IF NOT EXISTS datasets (
     data_type    VARCHAR(20)  NOT NULL
                  CHECK (data_type IN ('tabular', 'image')),
     file_path    VARCHAR(500) NOT NULL,
+    file_name    VARCHAR(255),
+    file_data    BYTEA,
     file_size_kb INT          CHECK (file_size_kb IS NULL OR file_size_kb >= 0),
     is_public    BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
--- 5. PROJECTS
+-- 5. PROJECTS (Persistent BYTEA model/plot storage in Neon OR external URL)
 CREATE TABLE IF NOT EXISTS projects (
     id                   SERIAL PRIMARY KEY,
     user_id              INT          NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -63,9 +65,13 @@ CREATE TABLE IF NOT EXISTS projects (
                          CHECK (model_type IN ('classic_ml', 'neural_network')),
     algorithm            VARCHAR(80)  NOT NULL,
     model_file_path      VARCHAR(500),
+    model_file_name      VARCHAR(255),
+    model_file_data      BYTEA,
     metrics_json         JSONB,
     hyperparameters_json JSONB,
     plot_image_path      VARCHAR(500),
+    plot_image_name      VARCHAR(255),
+    plot_image_data      BYTEA,
     is_public            BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at           TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
@@ -78,6 +84,14 @@ CREATE TABLE IF NOT EXISTS comments (
     content    TEXT        NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Safe migrations for existing Neon databases
+ALTER TABLE datasets ADD COLUMN IF NOT EXISTS file_name VARCHAR(255);
+ALTER TABLE datasets ADD COLUMN IF NOT EXISTS file_data BYTEA;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS model_file_name VARCHAR(255);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS model_file_data BYTEA;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS plot_image_name VARCHAR(255);
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS plot_image_data BYTEA;
 
 -- ============================================================================
 -- INDEXES (Foreign keys & common lookups)

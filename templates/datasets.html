@@ -42,7 +42,7 @@
           <span>· Used in {{ d.project_count }} project(s)</span>
         </div>
         <div style="margin-top:auto;">
-          <a href="{{ d.file_path }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-yellow">Download Dataset</a>
+          <a href="{{ url_for('dataset_download', dataset_id=d.id) }}" class="btn btn-sm btn-yellow">Download Dataset</a>
         </div>
       </article>
     {% endfor %}
