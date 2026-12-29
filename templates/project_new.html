@@ -9,6 +9,7 @@
   </div>
 
   <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="form-group">
       <label for="title">Project Title *</label>
       <input type="text" id="title" name="title" required placeholder="e.g. 3-Class Shape Classifier CNN">

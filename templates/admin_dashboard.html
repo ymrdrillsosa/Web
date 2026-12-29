@@ -49,12 +49,13 @@
         <tr>
           <td>#{{ u.id }}</td>
           <td><strong>{{ u.username }}</strong></td>
-          <td>{{ u.email }}</td>
+          <td>{{ u.email|mask_email }}</td>
           <td>{{ u.project_count }}</td>
           <td>{{ u.dataset_count }}</td>
           <td>{{ u.created_at.strftime('%Y-%m-%d') }}</td>
           <td>
             <form method="post" action="{{ url_for('admin_delete_user', user_id=u.id) }}" onsubmit="return confirm('Delete user {{ u.username }} and all their records?');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button type="submit" class="btn btn-sm btn-danger">Delete User</button>
             </form>
           </td>
@@ -92,9 +93,11 @@
           <td>{{ 'Public' if p.is_public else 'Hidden' }}</td>
           <td style="display:flex; gap:6px; flex-wrap:wrap;">
             <form method="post" action="{{ url_for('admin_toggle_project', project_id=p.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button type="submit" class="btn btn-sm">{{ 'Hide' if p.is_public else 'Publish' }}</button>
             </form>
             <form method="post" action="{{ url_for('admin_delete_project', project_id=p.id) }}" onsubmit="return confirm('Delete project #{{ p.id }}?');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button type="submit" class="btn btn-sm btn-danger">Delete</button>
             </form>
           </td>
@@ -128,6 +131,7 @@
           <td><span class="badge">.{{ d.file_format|upper }}</span> {{ d.data_type }}</td>
           <td>
             <form method="post" action="{{ url_for('admin_delete_dataset', dataset_id=d.id) }}" onsubmit="return confirm('Delete dataset #{{ d.id }}?');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button type="submit" class="btn btn-sm btn-danger">Delete</button>
             </form>
           </td>
@@ -161,6 +165,7 @@
           <td>{{ c.content }}</td>
           <td>
             <form method="post" action="{{ url_for('admin_delete_comment', comment_id=c.id) }}" onsubmit="return confirm('Delete comment #{{ c.id }}?');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button type="submit" class="btn btn-sm btn-danger">Delete</button>
             </form>
           </td>
@@ -177,6 +182,7 @@
   <div class="card">
     <h3 class="card-title">Manage Tags</h3>
     <form method="post" action="{{ url_for('admin_add_tag') }}" style="display:flex; gap:8px; flex-wrap:wrap;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="text" name="name" required placeholder="New tag name" style="flex:1;">
       <input type="text" name="description" placeholder="Short description" style="flex:1.5;">
       <button type="submit" class="btn btn-sm btn-yellow">Add Tag</button>
@@ -184,6 +190,7 @@
     <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;">
       {% for t in tags %}
         <form method="post" action="{{ url_for('admin_delete_tag', tag_id=t.id) }}" onsubmit="return confirm('Delete tag {{ t.name }}?');" style="display:inline-flex; align-items:center; gap:4px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <span class="badge">{{ t.name }}</span>
           <button type="submit" class="btn btn-sm btn-danger" style="padding:2px 6px;">×</button>
         </form>
@@ -195,10 +202,11 @@
     <h3 class="card-title">Superadmins (`admins` table)</h3>
     <ul style="margin:0; padding-left:18px; font-size:0.88rem;">
       {% for a in admins %}
-        <li><strong>{{ a.username }}</strong> ({{ a.email }}) — Last login: {{ a.last_login_at.strftime('%Y-%m-%d %H:%M') if a.last_login_at else 'Never' }}</li>
+        <li><strong>{{ a.username }}</strong> ({{ a.email|mask_email }}) — Last login: {{ a.last_login_at.strftime('%Y-%m-%d %H:%M') if a.last_login_at else 'Never' }}</li>
       {% endfor %}
     </ul>
     <form method="post" action="{{ url_for('admin_add_admin') }}" style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="text" name="username" required placeholder="New admin username">
       <input type="email" name="email" required placeholder="New admin email">
       <input type="text" name="full_name" placeholder="Full name">

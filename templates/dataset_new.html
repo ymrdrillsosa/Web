@@ -13,6 +13,7 @@
   </div>
 
   <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="form-group">
       <label for="name">Dataset Name *</label>
       <input type="text" id="name" name="name" required placeholder="e.g. Housing Prices Tabular CSV">

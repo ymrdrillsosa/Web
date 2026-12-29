@@ -65,4 +65,9 @@
   <strong>Watch Out for Overfitting!</strong><br>
   A model achieving <strong>100% training accuracy</strong> is not always a great model — it may have simply memorized the training set instead of learning general patterns. Always compare <strong>Training</strong> vs. <strong>Validation/Test</strong> metrics, use <code>Dropout</code> or <code>BatchNormalization</code> in neural networks, and inspect the Confusion Matrix or Residual Plot before trusting a score.
 </div>
+
+<div class="callout">
+  <strong>Algorithmic Bias &amp; Responsible ML Ethics</strong><br>
+  Models inherit the flaws of their training data. Imbalanced classes, biased sampling, or careless missing-value imputation can produce systematically unfair predictions for minority groups. Always inspect class distributions, review per-class performance in the Confusion Matrix, and never upload personally identifiable or sensitive records without consent.
+</div>
 {% endblock %}

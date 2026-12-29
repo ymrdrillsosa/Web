@@ -1,8 +1,14 @@
+import hmac
 import json
+import logging
 import os
+import secrets
+import time
 import uuid
+from collections import defaultdict
 from functools import wraps
 from pathlib import Path
+from urllib.parse import urlparse
 
 import psycopg
 from dotenv import load_dotenv
@@ -24,6 +30,12 @@ load_dotenv()
 
 from db import get_conn, init_database
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("ymr_ml_portal")
+
 BASE_DIR = Path(__file__).resolve().parent
 UPLOAD_DIR = BASE_DIR / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
@@ -33,9 +45,25 @@ ALLOWED_DATASET_EXTS = {"csv", "xlsx", "zip"}
 ALLOWED_MODEL_EXTS = {"keras", "h5", "pkl", "joblib", "zip", "json", "txt"}
 ALLOWED_IMAGE_EXTS = {"png", "jpg", "jpeg", "webp"}
 
+# Rate limiting: max 5 failed login attempts per IP within 300 seconds
+LOGIN_MAX_ATTEMPTS = 5
+LOGIN_WINDOW_SECONDS = 300
+_failed_logins = defaultdict(list)
+
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-secret-change-in-production")
+
+# Zero hardcoded secrets: read from environment or generate ephemeral runtime key
+_env_secret = os.getenv("SECRET_KEY", "").strip()
+if not _env_secret:
+    logger.warning("SECRET_KEY env var not set; using ephemeral runtime key.")
+    _env_secret = secrets.token_hex(32)
+
+app.config["SECRET_KEY"] = _env_secret
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024  # 50 MB limit
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+if os.getenv("RENDER", "").lower() == "true":
+    app.config["SESSION_COOKIE_SECURE"] = True
 
 _db_bootstrapped = False
 
@@ -47,12 +75,45 @@ def _ensure_db_ready():
             init_database()
             _db_bootstrapped = True
         except Exception as exc:
-            app.logger.warning("Auto DB init skipped or failed: %s", exc)
+            logger.warning("Auto DB init skipped or deferred: %s", exc)
+
+
+def _get_csrf_token() -> str:
+    token = session.get("csrf_token")
+    if not token:
+        token = secrets.token_urlsafe(32)
+        session["csrf_token"] = token
+    return token
 
 
 @app.before_request
 def before_any_request():
     _ensure_db_ready()
+    # Enforce CSRF token validation on all state-changing POST requests
+    if request.method == "POST":
+        sent_token = request.form.get("csrf_token", "") or request.headers.get("X-CSRF-Token", "")
+        expected_token = session.get("csrf_token", "")
+        if not expected_token or not sent_token or not hmac.compare_digest(sent_token, expected_token):
+            logger.warning("CSRF validation failed on %s from %s", request.path, request.remote_addr)
+            abort(403)
+
+
+@app.after_request
+def apply_security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com; "
+        "img-src 'self' https: data:; "
+        "script-src 'self' 'unsafe-inline'; "
+        "object-src 'none'; "
+        "base-uri 'self'; "
+        "frame-ancestors 'none';"
+    )
+    return response
 
 
 @app.context_processor
@@ -61,11 +122,123 @@ def inject_globals():
         "github_download_url": GITHUB_DOWNLOAD_URL,
         "current_user": session.get("user"),
         "current_admin": session.get("admin"),
+        "csrf_token": _get_csrf_token(),
     }
 
 
+@app.template_filter("mask_email")
+def mask_email_filter(email: str) -> str:
+    """Masks PII email addresses (e.g., yusuf@example.com -> y***@example.com)."""
+    if not email or "@" not in email:
+        return "***"
+    local, domain = email.split("@", 1)
+    prefix = local[:2] if len(local) > 2 else local[:1]
+    return f"{prefix}***@{domain}"
+
+
 # ---------------------------------------------------------------------------
-# Auth Decorators & Helpers
+# Graceful Degradation & Global Error Handlers
+# ---------------------------------------------------------------------------
+@app.errorhandler(psycopg.Error)
+def handle_db_error(exc):
+    logger.exception("PostgreSQL error handled gracefully: %s", exc)
+    return (
+        render_template(
+            "error.html",
+            code=503,
+            title="Database Temporarily Unavailable",
+            message=(
+                "We could not complete your request because the database connection failed or a query error occurred. "
+                "Your transaction was safely rolled back and the incident has been logged."
+            ),
+        ),
+        503,
+    )
+
+
+@app.errorhandler(400)
+def handle_400(exc):
+    logger.warning("400 Bad Request on %s: %s", request.path, exc)
+    return (
+        render_template(
+            "error.html",
+            code=400,
+            title="Invalid Request",
+            message="The submitted input could not be processed. Please check your form fields and try again.",
+        ),
+        400,
+    )
+
+
+@app.errorhandler(403)
+def handle_403(exc):
+    logger.warning("403 Forbidden on %s", request.path)
+    return (
+        render_template(
+            "error.html",
+            code=403,
+            title="Access Denied (403)",
+            message="You do not have permission for this action, or your security (CSRF) token expired. Please refresh and try again.",
+        ),
+        403,
+    )
+
+
+@app.errorhandler(404)
+def handle_404(exc):
+    return (
+        render_template(
+            "error.html",
+            code=404,
+            title="Page Not Found",
+            message="The page or record you requested does not exist or was removed.",
+        ),
+        404,
+    )
+
+
+@app.errorhandler(413)
+def handle_413(exc):
+    return (
+        render_template(
+            "error.html",
+            code=413,
+            title="File Too Large",
+            message="Uploaded files must be 50 MB or smaller. For larger datasets, paste an external cloud download URL.",
+        ),
+        413,
+    )
+
+
+@app.errorhandler(429)
+def handle_429(exc):
+    return (
+        render_template(
+            "error.html",
+            code=429,
+            title="Too Many Attempts",
+            message="Too many failed login attempts detected from your address. Please wait a few minutes before trying again.",
+        ),
+        429,
+    )
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_error(exc):
+    logger.exception("Unhandled exception caught cleanly on %s: %s", request.path, exc)
+    return (
+        render_template(
+            "error.html",
+            code=500,
+            title="Something Went Wrong",
+            message="An unexpected server error occurred. The error has been logged and no partial data was saved.",
+        ),
+        500,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Auth Decorators & Security Helpers
 # ---------------------------------------------------------------------------
 def login_required(fn):
     @wraps(fn)
@@ -89,6 +262,36 @@ def admin_required(fn):
     return wrapper
 
 
+def _client_ip() -> str:
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    return (forwarded.split(",")[0].strip() if forwarded else request.remote_addr) or "unknown"
+
+
+def _is_rate_limited(bucket: str) -> bool:
+    key = f"{bucket}:{_client_ip()}"
+    now = time.time()
+    recent = [t for t in _failed_logins[key] if now - t < LOGIN_WINDOW_SECONDS]
+    _failed_logins[key] = recent
+    return len(recent) >= LOGIN_MAX_ATTEMPTS
+
+
+def _record_failed_login(bucket: str) -> None:
+    key = f"{bucket}:{_client_ip()}"
+    _failed_logins[key].append(time.time())
+
+
+def _clear_failed_logins(bucket: str) -> None:
+    _failed_logins.pop(f"{bucket}:{_client_ip()}", None)
+
+
+def _is_safe_http_url(url: str) -> bool:
+    try:
+        parsed = urlparse(url)
+        return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+    except Exception:
+        return False
+
+
 def _ext(filename: str) -> str:
     return filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
 
@@ -110,8 +313,8 @@ def _save_upload(file_storage, allowed_exts):
 def _parse_kv_json(keys, values):
     result = {}
     for k, v in zip(keys, values):
-        k = (k or "").strip()
-        v = (v or "").strip()
+        k = (k or "").strip()[:60]
+        v = (v or "").strip()[:120]
         if not k:
             continue
         try:
@@ -203,10 +406,10 @@ def register():
         username = request.form.get("username", "").strip()
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
-        bio = request.form.get("bio", "").strip() or None
+        bio = request.form.get("bio", "").strip()[:400] or None
 
-        if len(username) < 3 or len(password) < 6 or "@" not in email:
-            flash("Username (min 3 chars), valid email, and password (min 6 chars) are required.", "danger")
+        if len(username) < 3 or len(username) > 50 or len(password) < 6 or "@" not in email:
+            flash("Username (3–50 chars), valid email, and password (min 6 chars) are required.", "danger")
             return render_template("auth_register.html")
 
         try:
@@ -233,6 +436,10 @@ def register():
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
+        if _is_rate_limited("user_login"):
+            logger.warning("Rate limit exceeded on /login for IP %s", _client_ip())
+            abort(429)
+
         identifier = request.form.get("identifier", "").strip()
         password = request.form.get("password", "")
 
@@ -249,6 +456,7 @@ def login():
                 user = cur.fetchone()
 
         if user and check_password_hash(user["password_hash"], password):
+            _clear_failed_logins("user_login")
             session["user"] = {
                 "id": user["id"],
                 "username": user["username"],
@@ -256,9 +464,13 @@ def login():
                 "role": user["role"],
             }
             flash(f"Logged in as {user['username']}.", "success")
-            next_url = request.args.get("next") or url_for("index")
+            next_url = request.args.get("next", "")
+            # Prevent open-redirect attacks: only allow relative internal paths
+            if not next_url.startswith("/") or next_url.startswith("//"):
+                next_url = url_for("index")
             return redirect(next_url)
 
+        _record_failed_login("user_login")
         flash("Invalid username/email or password.", "danger")
 
     return render_template("auth_login.html")
@@ -309,7 +521,7 @@ def profile():
 # ---------------------------------------------------------------------------
 @app.route("/datasets")
 def datasets():
-    q = request.args.get("q", "").strip()
+    q = request.args.get("q", "").strip()[:100]
     data_type = request.args.get("data_type", "").strip()
     file_format = request.args.get("file_format", "").strip()
 
@@ -355,8 +567,8 @@ def datasets():
 @login_required
 def dataset_new():
     if request.method == "POST":
-        name = request.form.get("name", "").strip()
-        description = request.form.get("description", "").strip() or None
+        name = request.form.get("name", "").strip()[:120]
+        description = request.form.get("description", "").strip()[:1500] or None
         file_format = request.form.get("file_format", "csv").strip().lower()
         data_type = request.form.get("data_type", "tabular").strip().lower()
         external_url = request.form.get("file_url", "").strip()
@@ -378,10 +590,10 @@ def dataset_new():
             file_path, file_size_kb = saved
             file_format = _ext(uploaded.filename)
         elif external_url:
-            if not (external_url.startswith("http://") or external_url.startswith("https://")):
-                flash("External URL must start with http:// or https://", "danger")
+            if not _is_safe_http_url(external_url):
+                flash("External URL must be a valid http:// or https:// address.", "danger")
                 return render_template("dataset_new.html")
-            file_path = external_url
+            file_path = external_url[:500]
             raw_size = request.form.get("file_size_kb", "").strip()
             file_size_kb = int(raw_size) if raw_size.isdigit() else None
         else:
@@ -430,7 +642,7 @@ def dataset_delete(dataset_id):
                 abort(403)
             cur.execute("DELETE FROM datasets WHERE id = %s", (dataset_id,))
     flash("Dataset deleted.", "info")
-    return redirect(request.referrer or url_for("profile"))
+    return redirect(url_for("profile"))
 
 
 # ---------------------------------------------------------------------------
@@ -438,7 +650,7 @@ def dataset_delete(dataset_id):
 # ---------------------------------------------------------------------------
 @app.route("/projects")
 def projects():
-    q = request.args.get("q", "").strip()
+    q = request.args.get("q", "").strip()[:100]
     tag_id = request.args.get("tag_id", "").strip()
     model_type = request.args.get("model_type", "").strip()
 
@@ -506,10 +718,10 @@ def project_new():
             dataset_options = cur.fetchall()
 
     if request.method == "POST":
-        title = request.form.get("title", "").strip()
-        description = request.form.get("description", "").strip() or None
+        title = request.form.get("title", "").strip()[:150]
+        description = request.form.get("description", "").strip()[:2000] or None
         model_type = request.form.get("model_type", "classic_ml").strip()
-        algorithm = request.form.get("algorithm", "").strip()
+        algorithm = request.form.get("algorithm", "").strip()[:80]
         raw_dataset_id = request.form.get("dataset_id", "").strip()
         raw_tag_id = request.form.get("tag_id", "").strip()
         is_public = request.form.get("is_public") == "on"
@@ -523,8 +735,11 @@ def project_new():
         if model_type not in ("classic_ml", "neural_network"):
             model_type = "classic_ml"
 
-        # Model file or URL
+        # Model file or validated http(s) URL
         model_file_path = request.form.get("model_file_url", "").strip() or None
+        if model_file_path and not _is_safe_http_url(model_file_path):
+            flash("Model URL must be a valid http:// or https:// address.", "danger")
+            return render_template("project_new.html", tags=tags, datasets=dataset_options)
         model_upload = request.files.get("model_file")
         if model_upload and model_upload.filename:
             saved, err = _save_upload(model_upload, ALLOWED_MODEL_EXTS)
@@ -533,8 +748,11 @@ def project_new():
                 return render_template("project_new.html", tags=tags, datasets=dataset_options)
             model_file_path = saved[0]
 
-        # Plot image or URL
+        # Plot image or validated http(s) URL
         plot_image_path = request.form.get("plot_image_url", "").strip() or None
+        if plot_image_path and not _is_safe_http_url(plot_image_path):
+            flash("Plot image URL must be a valid http:// or https:// address.", "danger")
+            return render_template("project_new.html", tags=tags, datasets=dataset_options)
         plot_upload = request.files.get("plot_image")
         if plot_upload and plot_upload.filename:
             saved, err = _save_upload(plot_upload, ALLOWED_IMAGE_EXTS)
@@ -572,10 +790,10 @@ def project_new():
                         description,
                         model_type,
                         algorithm,
-                        model_file_path,
+                        model_file_path[:500] if model_file_path else None,
                         json.dumps(metrics_dict) if metrics_dict else None,
                         json.dumps(hyper_dict) if hyper_dict else None,
-                        plot_image_path,
+                        plot_image_path[:500] if plot_image_path else None,
                         is_public,
                     ),
                 )
@@ -631,7 +849,7 @@ def project_detail(project_id):
 @app.route("/projects/<int:project_id>/comments", methods=["POST"])
 @login_required
 def add_comment(project_id):
-    content = request.form.get("content", "").strip()
+    content = request.form.get("content", "").strip()[:1000]
     if not content:
         flash("Comment cannot be empty.", "warning")
         return redirect(url_for("project_detail", project_id=project_id))
@@ -671,6 +889,10 @@ def admin_login():
         return redirect(url_for("admin_dashboard"))
 
     if request.method == "POST":
+        if _is_rate_limited("admin_login"):
+            logger.warning("Rate limit exceeded on /admin/login for IP %s", _client_ip())
+            abort(429)
+
         identifier = request.form.get("identifier", "").strip()
         password = request.form.get("password", "")
 
@@ -686,6 +908,7 @@ def admin_login():
                 )
                 admin = cur.fetchone()
                 if admin and check_password_hash(admin["password_hash"], password):
+                    _clear_failed_logins("admin_login")
                     cur.execute("UPDATE admins SET last_login_at = NOW() WHERE id = %s", (admin["id"],))
                     session["admin"] = {
                         "id": admin["id"],
@@ -694,9 +917,11 @@ def admin_login():
                         "full_name": admin["full_name"],
                         "is_superadmin": admin["is_superadmin"],
                     }
+                    logger.info("Superadmin '%s' logged in.", admin["username"])
                     flash(f"Superadmin session started ({admin['username']}).", "success")
                     return redirect(url_for("admin_dashboard"))
 
+        _record_failed_login("admin_login")
         flash("Invalid superadmin credentials.", "danger")
 
     return render_template("admin_login.html")
@@ -760,7 +985,9 @@ def admin_dashboard():
             cur.execute("SELECT * FROM tags ORDER BY name ASC")
             tags_list = cur.fetchall()
 
-            cur.execute("SELECT id, username, email, full_name, is_superadmin, last_login_at, created_at FROM admins ORDER BY id ASC")
+            cur.execute(
+                "SELECT id, username, email, full_name, is_superadmin, last_login_at, created_at FROM admins ORDER BY id ASC"
+            )
             admins_list = cur.fetchall()
 
     return render_template(
@@ -827,8 +1054,8 @@ def admin_delete_comment(comment_id):
 @app.route("/admin/tags/add", methods=["POST"])
 @admin_required
 def admin_add_tag():
-    name = request.form.get("name", "").strip()
-    description = request.form.get("description", "").strip() or None
+    name = request.form.get("name", "").strip()[:50]
+    description = request.form.get("description", "").strip()[:255] or None
     if not name:
         flash("Tag name is required.", "warning")
         return redirect(url_for("admin_dashboard"))
@@ -855,9 +1082,9 @@ def admin_delete_tag(tag_id):
 @app.route("/admin/admins/add", methods=["POST"])
 @admin_required
 def admin_add_admin():
-    username = request.form.get("username", "").strip()
-    email = request.form.get("email", "").strip().lower()
-    full_name = request.form.get("full_name", "").strip() or "Superadmin"
+    username = request.form.get("username", "").strip()[:50]
+    email = request.form.get("email", "").strip().lower()[:120]
+    full_name = request.form.get("full_name", "").strip()[:100] or "Superadmin"
     password = request.form.get("password", "")
 
     if len(username) < 3 or len(password) < 6 or "@" not in email:
@@ -881,4 +1108,4 @@ def admin_add_admin():
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=int(os.getenv("PORT", "5000")))
+    app.run(debug=False, port=int(os.getenv("PORT", "5000")))

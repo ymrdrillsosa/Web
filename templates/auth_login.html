@@ -7,6 +7,7 @@
     <h2>Member Login</h2>
   </div>
   <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="form-group">
       <label for="identifier">Username or Email</label>
       <input type="text" id="identifier" name="identifier" required autocomplete="username">

@@ -38,6 +38,7 @@
             <td>{{ 'Public' if p.is_public else 'Private' }}</td>
             <td>
               <form method="post" action="{{ url_for('project_delete', project_id=p.id) }}" onsubmit="return confirm('Delete this project?');" style="display:inline;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button type="submit" class="btn btn-sm btn-danger">Delete</button>
               </form>
             </td>
@@ -75,6 +76,7 @@
             <td>
               <a href="{{ d.file_path }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">Download</a>
               <form method="post" action="{{ url_for('dataset_delete', dataset_id=d.id) }}" onsubmit="return confirm('Delete this dataset?');" style="display:inline;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button type="submit" class="btn btn-sm btn-danger">Delete</button>
               </form>
             </td>

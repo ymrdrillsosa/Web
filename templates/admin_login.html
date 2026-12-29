@@ -11,6 +11,7 @@
     Sign in with an administrator account stored in the <code>admins</code> superuser table to manage users, projects, datasets, comments, and tags.
   </p>
   <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <div class="form-group">
       <label for="identifier">Admin Username or Email</label>
       <input type="text" id="identifier" name="identifier" required autocomplete="username">
